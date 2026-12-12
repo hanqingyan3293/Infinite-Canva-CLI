@@ -31,8 +31,9 @@
   "externalValidation": {
     "realModelSuppliers": "pending: requires independently authorized provider credentials",
     "macOS": "not tested",
-    "linux": "Ubuntu Node.js 22 and 24 passed in CI run 48920839544",
-    "windows": "first CI run exposed a Unicode temp-path tar.exe test fixture issue; JavaScript tar fixture fix is locally verified and awaiting the next GitHub CI run"
+    "linux": "Ubuntu Node.js 22 and 24 passed in CI run 48922315696",
+    "windows": "Windows Node.js 24 passed in CI run 48922315696",
+    "githubActionsRun": "48922315696: Windows Node.js 24 and Ubuntu Node.js 22 and 24 all passed"
   },
   "upstream": {
     "project": "basketikun/infinite-canvas",

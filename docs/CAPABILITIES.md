@@ -19,6 +19,6 @@ The 24 built-in model protocol adapters have local HTTP/SSE loopback coverage. T
 
 Live host integration targets the immutable Infinite Canvas 1.0.0 snapshot with protocol 12 and archive v4. Other host versions require compatibility review. Live undo/redo and edit replay are scoped to the current host page session. Generated results retain their task records; changed nodes are not silently overwritten. Image previews render actual image data where available; audio and video are structural placeholders, not browser screenshots.
 
-The first GitHub Ubuntu runs passed on Node.js 22 and 24. The initial Windows run exposed a test fixture dependency on `tar.exe` handling Unicode temporary paths; the fixture now creates its archive with the pinned JavaScript tar library and is awaiting the Windows rerun. macOS and broad production certification remain unverified.
+GitHub Actions run 48922315696 passed on Windows / Node.js 24 and Ubuntu / Node.js 22 and 24. macOS and broad production certification remain unverified.
 
 See [commands](COMMANDS.md), [recovery](RECOVERY.md), [host adapter](HOST_ADAPTER.md) and [native bridge](NATIVE_BRIDGE.md) for operational requirements.
