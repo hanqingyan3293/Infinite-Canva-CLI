@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.mp4 binary
+*.webp binary
+vendor/** -text linguist-vendored=true
+examples/native-host.patch -text
+pnpm-lock.yaml linguist-generated=true

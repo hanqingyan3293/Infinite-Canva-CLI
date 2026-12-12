@@ -1,0 +1,31 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,readFile,rm,lstat,open} from 'node:fs/promises';
+import {Readable} from 'node:stream';
+import path from 'node:path';
+import sharp from 'sharp';
+import {zipSync,unzipSync} from 'fflate';
+import {openWorkspace,executeCommand,createProject} from '../dist/index.js';
+
+test('cleanup preserves project/history/trash references and corrupt backups never publish a destination',async t=>{
+  const root=path.resolve(import.meta.dirname,'..'),directory=await mkdtemp(path.join(root,'.test-data/data-recovery-')),workspace=path.join(directory,'workspace'),storage=await openWorkspace(workspace,true);
+  t.after(async()=>{await storage.close();await rm(directory,{recursive:true,force:true,maxRetries:4,retryDelay:100});});
+  const call=async(command,input={},projectId='scene')=>{const result=await executeCommand({command,input,target:{mode:'workspace',workspace,projectId}},undefined,storage);assert.equal(result.ok,true,JSON.stringify(result));return result.data;};
+  await createProject(storage,'引用恢复','scene');const png=await sharp({create:{width:48,height:32,channels:3,background:'red'}}).png().toBuffer(),file=path.join(directory,'image.png');await writeFile(file,png);
+  const large=path.join(directory,'over-limit.bin'),handle=await open(large,'w');try{await handle.truncate(200*1024*1024+1);}finally{await handle.close();}const oversized=await executeCommand({command:'asset.import',input:{file:large},target:{mode:'workspace',workspace}},undefined,storage);assert.equal(oversized.error.code,'INPUT_TOO_LARGE');await rm(large);
+  const imported=await call('asset.import',{id:'image',file});await call('asset.insert',{id:'image'});
+  assert.ok((await call('asset.references',{id:'image'})).some(reference=>reference.kind==='project'&&reference.id==='scene'));
+  await call('asset.delete',{id:'image'});assert.equal((await call('trash.list')).length,1);const output=path.join(directory,'scene.zip');await call('project.export',{output});
+  await storage.saveAsset('images','orphan',Readable.from(png),'image/png','test');await storage.saveAsset('previews','orphan',Readable.from(png),'image/png','test');
+  const preview=await call('workspace.cleanup');assert.equal(preview.preview,true);assert.deepEqual(preview.items.map(item=>item.key),['orphan','orphan']);assert.equal(preview.removed,0);
+  const deleted=await call('project.delete');assert.equal((await call('workspace.cleanup',{yes:true})).removed,2);const retained=await storage.openAsset('images',imported.data.storageKey);assert.ok(retained);await retained.handle.close();
+  await call('trash.restore',{id:deleted.trashId});await call('trash.restore',{id:'image'});assert.equal((await call('asset.get',{id:'image'})).id,'image');assert.equal((await call('project.get')).document.nodes.length,1);
+  const backup=path.join(directory,'backup.zip');await call('workspace.backup',{output:backup});const entries=unzipSync(await readFile(backup));entries['projects/scene.json']=Buffer.from('corrupt');const bad=path.join(directory,'bad.zip'),destination=path.join(directory,'rejected');await writeFile(bad,zipSync(entries));
+  const refused=await executeCommand({command:'workspace.restore',input:{input:bad,output:destination},target:{mode:'workspace',workspace}},undefined,storage);assert.equal(refused.error.code,'ARCHIVE_INVALID');await assert.rejects(lstat(destination),{code:'ENOENT'});assert.equal((await call('workspace.check')).ok,true);
+  const record=await storage.read('projects','scene');record.value.extension={中文:'未知字段'};record.value.nodes[0].customNodeField={kept:true};await storage.save('projects','scene',record.value,'test');
+  await storage.save('chats','thread',{id:'thread',projectId:'scene',title:'原生聊天原文',updatedAt:new Date().toISOString(),items:[{id:'message',role:'user',text:'聊天 😺',images:[{storageKey:imported.data.storageKey,name:'参考图',width:48,height:32,bytes:png.length,mimeType:'image/png'}],extension:{kept:true}}],messages:[]},'test');
+  const zip=path.join(directory,'extended.zip');await call('project.export',{output:zip});await call('project.import',{input:zip,id:'other'});const copy=await call('project.get',{},'other');assert.deepEqual(copy.document.extension,{中文:'未知字段'});assert.deepEqual(copy.document.nodes[0].customNodeField,{kept:true});
+  const mapped=(await storage.list('chats')).map(row=>row.value).find(thread=>thread.projectId==='other');assert.ok(mapped);assert.notEqual(mapped.id,'thread');assert.equal(mapped.items[0].text,'聊天 😺');assert.deepEqual(mapped.items[0].extension,{kept:true});
+  const conflict=await executeCommand({command:'project.import',input:{input:zip,id:'other'},target:{mode:'workspace',workspace}},undefined,storage);assert.equal(conflict.error.code,'PROJECT_EXISTS');
+  await storage.removeAsset('images',imported.data.storageKey,'test');const damaged=await call('workspace.check');assert.equal(damaged.ok,false);assert.ok(damaged.errors.some(item=>item.collection==='projects'&&item.key==='scene'));
+});

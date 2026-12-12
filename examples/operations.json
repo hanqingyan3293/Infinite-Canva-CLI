@@ -1,0 +1,12 @@
+[
+  {
+    "type": "add_node",
+    "id": "prompt-1",
+    "nodeType": "text",
+    "title": "Prompt",
+    "position": { "x": 100, "y": 120 },
+    "width": 340,
+    "height": 240,
+    "metadata": { "content": "A quiet forest at sunrise" }
+  }
+]

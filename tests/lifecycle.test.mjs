@@ -1,0 +1,32 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import path from 'node:path';
+import {createNativeProjectManager} from '../dist/browser-host.js';
+const exec=promisify(execFile),root=path.resolve(import.meta.dirname,'..');
+
+test('project open/select/close persist CLI context and native creation retries save without duplicating',async t=>{
+  const directory=await mkdtemp(path.join(root,'.test-data/lifecycle-')),config=path.join(directory,'cli.json'),workspace=path.join(directory,'工作区 with spaces');
+  t.after(()=>rm(directory,{recursive:true,force:true,maxRetries:4,retryDelay:100}));
+  const call=async(...args)=>{let output;try{output=await exec(process.execPath,[path.join(root,'bin/ic-canvas.mjs'),'--config',config,...args],{cwd:directory});}catch(e){output=e;}return JSON.parse(output.stdout);};
+  assert.equal((await call('--workspace',workspace,'project','create','--id','scene')).ok,true);
+  assert.equal((await call('--workspace',workspace,'project','open','scene')).data.opened,true);
+  assert.equal(JSON.parse(await readFile(config,'utf8')).context.projectId,'scene');
+  assert.equal((await call('node','add','--id','a','--text','连续上下文')).ok,true);
+  assert.equal((await call('project','close')).data.closed,true);
+  assert.equal(JSON.parse(await readFile(config,'utf8')).context.projectId,undefined);
+  assert.equal((await call('project','get')).error.code,'TARGET_REQUIRED');
+  assert.equal((await call('project','select','scene')).target.projectId,'scene');
+  assert.equal((await call('project','get')).data.document.nodes[0].metadata.content,'连续上下文');
+  let created=0,fail=true,current='old';const navigations=[];
+  const state={hydrated:true,projects:[],openProject:id=>({id}),createProject:title=>{created++;return 'created';},flush:async()=>{if(fail)throw Error('save failed');}};
+  const manage=createNativeProjectManager(()=>state,()=>current,id=>navigations.push(id));
+  await assert.rejects(manage({action:'create',title:'测试',requestId:'once'}),/save failed/);fail=false;
+  assert.equal((await manage({action:'create',title:'测试',requestId:'once'})).replayed,true);assert.equal(created,1);
+  await assert.rejects(manage({action:'create',title:'不同',requestId:'once'}),{code:'REQUEST_CONFLICT'});
+  await assert.rejects(manage({action:'open',id:'new',expectedProjectId:'other',requestId:'open'}),{code:'CANVAS_CHANGED'});
+  await manage({action:'open',id:'new',expectedProjectId:'old',requestId:'open'});assert.deepEqual(navigations,['new']);
+  await manage({action:'close',id:'old',expectedProjectId:'old',requestId:'close'});assert.deepEqual(navigations,['new',undefined]);
+});

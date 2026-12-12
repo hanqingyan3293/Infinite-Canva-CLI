@@ -1,0 +1,85 @@
+import {z} from 'zod';
+import type {JsonObject,Mode} from '../contracts.js';
+import {invariant} from './errors.js';
+const str=z.string(),id=str.min(1),opt=str.optional(),record=z.record(z.unknown());
+const ids=z.union([id,z.array(id)]);
+const num=z.number().finite(),positive=num.positive(),offset=num.int().min(0);
+const mode=z.enum(['text','image','audio','video']);
+const io={output:id,overwrite:z.boolean().optional()};
+const metadata=record.optional(),xy={x:num.optional(),y:num.optional()},move={...xy,dx:num.optional(),dy:num.optional()};
+export const commandInputs:Record<string,z.AnyZodObject>={};
+function define(names:string,shape:z.ZodRawShape={}){for(const name of names.split(' '))commandInputs[name]=z.object(shape).strict();}
+define('project.list project.get project.validate project.delete project.save project.flush history.list history.undo history.redo selection.get selection.clear viewport.get workspace.stats workspace.check plugin.list channel.list model.protocols worker.start worker.stop client.list bridge.install connection.check tool.list');
+define('project.create project.duplicate',{title:opt,id:id.optional()});
+define('project.open project.select',{id});define('project.close');
+define('project.rename',{title:id});
+define('project.diff',{input:id});
+define('project.export',{...io,ids:ids.optional()});
+define('project.import',{input:id,id:id.optional()});
+define('node.export',{...io,ids});
+define('inspect node.list',{keyword:opt,offset:offset.optional(),connectionOffset:offset.optional(),ids:ids.optional(),types:z.array(id).optional(),selectedOnly:z.boolean().optional(),groupId:opt,includeConnections:z.boolean().optional()});
+define('node.get',{ids});
+define('apply',{input:id.optional(),operations:z.union([z.array(z.object({type:id}).passthrough()).max(200),z.object({ops:z.array(z.object({type:id}).passthrough()).max(200)}).strict()]).optional()});
+define('node.add',{type:id.optional(),id:id.optional(),title:opt,text:opt,textFile:id.optional(),position:str.optional(),width:positive.optional(),height:positive.optional(),metadata});
+define('node.update',{id,title:opt,text:opt,textFile:id.optional(),patch:record.optional(),metadata});
+define('node.move',{ids,...move});
+define('node.resize',{id,width:positive.optional(),height:positive.optional(),free:z.boolean().optional()});
+define('node.delete group.ungroup selection.set',{ids});
+define('node.duplicate',{ids,dx:num.optional(),dy:num.optional()});
+define('edge.list',{offset:offset.optional(),limit:positive.int().max(500).optional()});
+define('edge.add',{from:id,to:id,id:id.optional()});
+define('edge.delete',{ids:ids.optional(),all:z.boolean().optional()});
+define('group.create',{ids,id:id.optional(),title:opt});
+define('group.members',{id,ids});
+define('layout.align',{ids,align:z.enum(['left','center','right','top','middle','bottom']).optional()});
+define('layout.distribute',{ids,axis:z.enum(['horizontal','vertical']).optional()});
+define('layout.grid',{ids,columns:positive.int().optional(),gap:num.min(0).optional()});
+define('viewport.set',{...xy,zoom:positive.optional()});
+define('flow.create',{mode:mode.optional(),prompt:opt,promptFile:id.optional(),model:opt,reference:ids.optional(),title:opt});
+define('asset.list asset.search',{query:opt,kind:mode.optional(),limit:positive.int().max(200).optional(),offset:offset.optional()});
+define('asset.get asset.delete asset.references trash.restore',{id});
+define('asset.import',{id:id.optional(),file:id.optional(),title:opt,kind:mode.optional(),text:opt,textFile:id.optional(),sourceUrl:id.optional()});
+define('asset.insert',{id,...xy});
+define('asset.update',{id,title:opt,note:opt});
+define('asset.export asset.preview',{id,...io});
+define('trash.list');define('trash.purge',{id,yes:z.boolean().optional()});
+define('workspace.backup',io);define('workspace.restore',{input:id,output:id});
+define('workspace.cleanup',{yes:z.boolean().optional(),limit:positive.int().max(200).optional()});
+define('plugin.info plugin.enable plugin.disable plugin.remove',{id});
+define('plugin.inspect',{file:id});
+define('plugin.install plugin.update',{name:id.optional(),file:id.optional(),packageVersion:opt,version:opt,sha256:str.regex(/^[a-fA-F0-9]{64}$/).optional()});
+define('plugin.registry',{registry:opt,url:opt});define('plugin.tools',{id:id.optional()});
+define('plugin.call',{name:id,binding:str.uuid(),args:record.optional()});
+define('tool.call',{name:id,args:record.optional()});
+define('prompt.search',{query:opt,offset:offset.optional()});define('prompt.get',{id});
+define('prompt.add',{id:id.optional(),title:opt,text:opt,file:id.optional()});
+define('prompt.update',{id,title:opt,text:opt,file:id.optional()});
+define('prompt.import channel.import',{input:id});define('prompt.export channel.export',{output:id});
+define('channel.add channel.update',{id,input:id});define('channel.delete',{id});define('channel.key',{id,env:id.optional(),file:id.optional()});
+define('model.list',{capability:mode.optional()});define('model.fetch',{id,format:z.enum(['openai','gemini']).optional()});
+define('generate.run',{id,model:opt,mode:mode.optional(),prompt:opt,options:record.optional()});
+define('task.list',{offset:offset.optional(),limit:positive.int().max(200).optional()});
+define('task.get task.results task.cancel task.resume task.apply',{id});
+define('task.wait',{id,timeout:num.min(0).max(86400).optional()});
+define('task.watch',{id,timeout:num.min(0).max(86400).optional(),interval:num.min(100).max(60000).optional()});
+define('task.export',{id,...io});
+define('render template.capture',{...io,ids:ids.optional()});
+define('template.apply',{input:id,params:z.record(str).optional(),...xy});
+
+export function parseCommandInput(command:string,input:JsonObject):JsonObject{
+  invariant(Object.hasOwn(commandInputs,command),'UNKNOWN_COMMAND','未知命令：'+command);
+  const schema=commandInputs[command],normalized={...input};
+  for(const [key,value]of Object.entries(normalized)){let field=schema.shape[key];while(field instanceof z.ZodOptional)field=field.unwrap();if(field instanceof z.ZodNumber&&typeof value==='string'&&value.trim())normalized[key]=Number(value);}
+  return schema.parse(normalized);
+}
+const editing=/^(inspect|apply|node[.]|edge[.]|group[.]|layout[.]|selection[.]|viewport[.]|history[.]|template[.]|flow[.]|render$|project[.](get|rename|validate|diff|save|flush|export)$)/;
+export function commandModes(command:string):Mode[]{
+  if(['project.open','project.select','project.close'].includes(command))return ['document','workspace','live'];
+  if(command==='project.list')return ['workspace','live'];
+  if(command==='generate.run'||command.startsWith('task.')||command==='model.list'||command==='model.protocols')return ['workspace','live'];
+  if(command==='bridge.install')return ['workspace','live'];
+  if(command==='connection.check'||command==='client.list'||command==='tool.list'||command==='tool.call'||command==='plugin.tools'||command==='plugin.call')return ['live'];
+  if(command==='node.export')return ['workspace'];
+  if(command==='project.create')return ['document','workspace','live'];
+  return editing.test(command)?['document','workspace','live']:['workspace'];
+}

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "ic-canvas-validation/1",
+  "publicationState": "prepared locally; not published",
+  "releaseCandidate": "0.1.0-rc.1",
+  "priorIndependentCandidateValidation": {
+    "platform": "Windows",
+    "node": "24",
+    "suiteTests": 30,
+    "suitePassed": 30,
+    "suiteFailed": 0,
+    "installedPackageSmoke": "passed",
+    "nativeBrowserJourneys": "targeted",
+    "observedAt": "2026-12-10"
+  },
+  "currentPublicationCopyValidation": {
+    "status": "passed on Windows / Node.js 24.16.0",
+    "verifiedAt": "2026-12-12T02:18:58.175Z",
+    "packageSmokeAt": "2026-12-12T02:27:47.439Z",
+    "packageSmokeAt": "2026-12-12T02:20:54.035Z",
+    "command": "pnpm verify",
+    "suiteTests": 30,
+    "suitePassed": 30,
+    "suiteFailed": 0,
+    "checks": [
+      "source snapshot: 911 files unchanged",
+      "build and declarations",
+      "strict typecheck",
+      "publication source audit",
+      "isolated installed tarball: CLI, SDK, PNG and bridge smoke"
+    ]
+  },
+  "externalValidation": {
+    "realModelSuppliers": "pending: requires independently authorized provider credentials",
+    "macOS": "not tested",
+    "linux": "pending first GitHub Actions run"
+  },
+  "upstream": {
+    "project": "basketikun/infinite-canvas",
+    "version": "1.0.0",
+    "agentProtocol": 12,
+    "archiveFormat": 4,
+    "fileCount": 911,
+    "manifest": "source-manifest.json"
+  }
+}

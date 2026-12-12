@@ -1,0 +1,32 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {build} from 'esbuild';
+import {pathToFileURL} from 'node:url';
+import {NativeSessionHost,newDocument,executeCommand} from '../dist/index.js';
+
+test('the original CanvasSession provides native undo, unsaved edits and real flush receipts through the host adapter',async t=>{
+  const root=path.resolve(import.meta.dirname,'..');const directory=await mkdtemp(path.join(root,'.test-data','native-session-'));const entry=path.join(directory,'session.mjs');
+  await build({entryPoints:[path.join(root,'vendor/infinite-canvas/packages/workbench/src/lib/canvas/canvas-session.ts')],outfile:entry,platform:'node',format:'esm',target:'node22',bundle:true,packages:'external',alias:{'@infinite-canvas/shared':path.join(root,'vendor/infinite-canvas/packages/shared/src'),'@infinite-canvas/plugin-sdk':path.join(root,'vendor/infinite-canvas/packages/plugin-sdk/src')},plugins:[{name:'unused-browser-upload-boundary',setup(builder){builder.onResolve({filter:/^@workbench\/services\/file-storage$/},()=>({path:'unused-upload',namespace:'test-boundary'}));builder.onLoad({filter:/.*/,namespace:'test-boundary'},()=>({contents:'export function uploadMediaFile(){ throw Error("Browser upload is not part of this test"); }',loader:'js'}));}}]});
+  const {CanvasSession}=await import(pathToFileURL(entry).href);let document=newDocument('Native session','native-scene');const savedFile=path.join(directory,'saved.json');let failSave=false;let open=true;const listeners=new Set();let commit;
+  const store={openProject:id=>open&&id===document.id,updateProject:(_id,patch,receipt)=>{document={...document,...patch};if(receipt)commit=receipt;},flush:async()=>{if(failSave)throw Error('DISK_FULL_FIXTURE');await writeFile(savedFile,JSON.stringify(document));for(const listener of listeners)listener({projectId:document.id,status:'saved',commit});},subscribeSaves:listener=>{listeners.add(listener);return ()=>listeners.delete(listener);}};
+  const session=new CanvasSession({project:{...document,viewport:{x:0,y:0,k:1}},store});const target={mode:'live',url:'http://127.0.0.1:8188',clientId:'fixture-client',projectId:document.id};const host=new NativeSessionHost(target,session,()=>document,title=>{document={...document,title};});
+  t.after(async()=>{failSave=false;open=true;await session.close();await rm(directory,{recursive:true,force:true,maxRetries:4,retryDelay:100});});
+  session.transact([{type:'add_node',node:{id:'human',type:'text',title:'Unsaved user edit',position:{x:0,y:0},width:200,height:120,metadata:{content:'keep me'}}}],{source:{kind:'ui'}});
+  const before=await host.read();assert.equal(before.document.nodes[0].id,'human');
+  const result=await executeCommand({command:'node.add',input:{id:'agent',text:'agent node'},target,options:{expectedRevision:before.revision,requestId:'agent-add'}},host);assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.data.saved,true);assert.equal(JSON.parse(await readFile(savedFile,'utf8')).nodes.length,2);
+  const repeated=await executeCommand({command:'node.add',input:{id:'agent',text:'agent node'},target,options:{requestId:'agent-add'}},host);assert.equal(repeated.data.replayed,true);assert.equal((await host.read()).document.nodes.length,2);
+  await host.history('undo');assert.deepEqual((await host.read()).document.nodes.map(n=>n.id),['human']);await host.history('redo');assert.equal((await host.read()).document.nodes.length,2);
+  failSave=true;const failed=await executeCommand({command:'node.add',input:{id:'disk-failure',text:'committed but unsaved'},target,options:{requestId:'save-retry'}},host);assert.equal(failed.error.code,'SAVE_FAILED');assert.equal(failed.error.details.committed,true);failSave=false;
+  const recovered=await executeCommand({command:'node.add',input:{id:'disk-failure',text:'committed but unsaved'},target,options:{requestId:'save-retry'}},host);assert.equal(recovered.ok,true);assert.equal(recovered.data.saved,true);assert.equal(recovered.data.replayed,true);assert.equal((await host.read()).document.nodes.filter(n=>n.id==='disk-failure').length,1);
+  const beforeHistory=await host.read();failSave=true;const failedUndo=await executeCommand({command:'history.undo',target,options:{requestId:'undo-retry'}},host);assert.equal(failedUndo.error.code,'SAVE_FAILED');assert.equal(failedUndo.error.details.committed,true);assert.equal((await host.read()).document.nodes.length,2);failSave=false;
+  const retryUndo=await executeCommand({command:'history.undo',target,options:{requestId:'undo-retry'}},host);assert.equal(retryUndo.ok,true);assert.equal(retryUndo.data.replayed,true);assert.equal((await host.read()).document.nodes.length,2);
+  const historyConflict=await executeCommand({command:'history.redo',target,options:{requestId:'undo-retry'}},host);assert.equal(historyConflict.error.code,'REQUEST_CONFLICT');
+  const staleSave=await executeCommand({command:'project.save',target,options:{expectedRevision:beforeHistory.revision}},host);assert.equal(staleSave.error.code,'REVISION_CONFLICT');
+  const save=await executeCommand({command:'project.save',target},host);assert.equal(save.ok,true);assert.equal(save.data.saved,true);
+  const titleHistory=session.getHistory().past.length;const renamed=await executeCommand({command:'project.rename',input:{title:'Renamed through native store'},target,options:{requestId:'native-rename'}},host);assert.equal(renamed.ok,true,JSON.stringify(renamed));assert.equal(JSON.parse(await readFile(savedFile,'utf8')).title,'Renamed through native store');assert.equal(session.getHistory().past.length,titleHistory,'title change must not introduce a graph history entry');
+  const viewHistory=session.getHistory().past.length;await executeCommand({command:'viewport.set',input:{x:10,y:20,zoom:0.8},target},host);assert.equal(session.getHistory().past.length,viewHistory,'viewport change must not introduce a graph history entry');
+  open=false;await assert.rejects(host.read());
+});

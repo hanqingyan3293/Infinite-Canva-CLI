@@ -1,0 +1,36 @@
+{
+  "description": "A CLI, SDK and MCP server for editing Infinite Canvas projects and managing media generation workflows.",
+  "topics": [
+    "infinite-canvas",
+    "canvas",
+    "cli",
+    "typescript",
+    "nodejs",
+    "mcp",
+    "creative-tools",
+    "ai-workflows"
+  ],
+  "issueLabels": [
+    {
+      "name": "bug",
+      "color": "d73a4a",
+      "description": "A reproducible defect in this project"
+    },
+    {
+      "name": "enhancement",
+      "color": "a2eeef",
+      "description": "A proposed feature or improvement"
+    },
+    {
+      "name": "documentation",
+      "color": "0075ca",
+      "description": "Documentation changes"
+    },
+    {
+      "name": "question",
+      "color": "d876e3",
+      "description": "A question that needs clarification"
+    }
+  ],
+  "notes": "Repository owner/name intentionally left unset until a GitHub destination is selected. Apply the description, topics and issue labels with scripts/apply-github-metadata.mjs OWNER/REPO after publication is authorized."
+}

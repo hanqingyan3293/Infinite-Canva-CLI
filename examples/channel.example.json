@@ -1,0 +1,18 @@
+[
+  {
+    "id": "local-openai",
+    "name": "Local OpenAI-compatible endpoint",
+    "baseUrl": "http://127.0.0.1:8188/v1",
+    "groups": [
+      {
+        "id": "local-key-group",
+        "name": "Local key group",
+        "apiKey": "",
+        "models": [
+          { "name": "image-model", "capability": "image", "scriptId": "openai-image" },
+          { "name": "text-model", "capability": "text", "scriptId": "openai-chat-text" }
+        ]
+      }
+    ]
+  }
+]

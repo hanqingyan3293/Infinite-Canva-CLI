@@ -1,0 +1,166 @@
+diff --git a/packages/workbench/src/lib/plugins/ic-cli-project-access.ts b/packages/workbench/src/lib/plugins/ic-cli-project-access.ts
+new file mode 100644
+--- /dev/null
++++ b/packages/workbench/src/lib/plugins/ic-cli-project-access.ts
+@@ -0,0 +1,14 @@
++import { registerNativeProjectAccess, createNativeProjectManager, navigateNativeProject } from '@local/infinite-canvas-cli/browser';
++import { useCanvasStore } from '@workbench/stores/canvas/use-canvas-store';
++import { useAgentStore } from '@workbench/stores/use-agent-store';
++
++const release = registerNativeProjectAccess({
++    read: projectId => useCanvasStore.getState().openProject(projectId),
++    rename: (projectId, title) => {
++        const store = useCanvasStore.getState();
++        if (!store.openProject(projectId)) throw new Error('TARGET_MISMATCH');
++        store.renameProject(projectId, title);
++    },
++    projects: createNativeProjectManager(() => useCanvasStore.getState(), () => useAgentStore.getState().canvasContext?.snapshot.projectId, navigateNativeProject),
++});
++if (import.meta.hot) import.meta.hot.dispose(release);
+diff --git a/packages/server/src/storage/records.ts b/packages/server/src/storage/records.ts
+--- a/packages/server/src/storage/records.ts
++++ b/packages/server/src/storage/records.ts
+@@ -1,17 +1 @@
+-import { randomUUID } from "node:crypto";
+-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+-import path from "node:path";
+-
+-export async function readDiskJson<T>(file: string): Promise<T | null> {
+-    try { return JSON.parse(await readFile(file, "utf8")); }
+-    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
+-}
+-
+-export async function writeDiskJson(file: string, value: unknown) {
+-    await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+-    const temporary = `${file}.${randomUUID()}.tmp`;
+-    try {
+-        await writeFile(temporary, JSON.stringify(value, null, 2), { mode: 0o600 });
+-        await rename(temporary, file);
+-    } finally { await rm(temporary, { force: true }); }
+-}
++export {readDiskJson,writeDiskJson} from '@local/infinite-canvas-cli/storage-records';
+diff --git a/packages/server/src/models/execute.ts b/packages/server/src/models/execute.ts
+--- a/packages/server/src/models/execute.ts
++++ b/packages/server/src/models/execute.ts
+@@ -1,3 +1,4 @@
++import {settleModelResults, validateModelMedia} from '@local/infinite-canvas-cli/model-results';
+ import { randomUUID } from "node:crypto";
+ import { Readable } from "node:stream";
+ import { executeModel as runModel, type SavedCallScripts } from "@infinite-canvas/model-runtime/execute";
+@@ -65,16 +66,15 @@ export async function executeModel(storage: FsStorage, request: LocalModelReques
+             catch { signal.throwIfAborted(); throw new ModelExecutionError("MODEL_RESULT_MISSING"); }
+             if (!blob.size || blob.type.includes("json") || blob.type.startsWith("text/")) throw new ModelExecutionError("MODEL_RESULT_MISSING");
+             const bytes = Buffer.from(await blob.arrayBuffer());
++            await validateModelMedia(bytes, collection === "images" ? "image" : request.action === "audio" ? "audio" : "video");
+             signal.throwIfAborted();
+             const file = files[index];
+             await storage.saveAsset(collection, file.key, Readable.from(bytes), blob.type, "models");
+             return { ...file, mimeType: blob.type };
+         }));
++        const successful = await settleModelResults(storage.directory, taskId, results, request.action === "image" ? Number(request.options?.count ?? sources.length) : sources.length);
+         signal.throwIfAborted();
+-        return results.map((item) => {
+-            if (item.status === "rejected") throw item.reason;
+-            return item.value;
+-        });
++        return successful;
+     };
+     const scripts = savedScripts?.value?.state ?? { scripts: [], removedBuiltinIds: [], pluginScripts: [] };
+     // 文本只记录摘要，图片、音频与视频记录实际发给模型服务的请求。
+diff --git a/packages/workbench/src/components/agent/canvas-mcp-bridge.tsx b/packages/workbench/src/components/agent/canvas-mcp-bridge.tsx
+--- a/packages/workbench/src/components/agent/canvas-mcp-bridge.tsx
++++ b/packages/workbench/src/components/agent/canvas-mcp-bridge.tsx
+@@ -1,4 +1,6 @@
+ import { useEffect } from "react";
++import { useNavigate } from "react-router-dom";
++import { registerNativeNavigation } from '@local/infinite-canvas-cli/browser';
+ 
+ import { isSiteTool, readViewImage, runSiteTool } from "@workbench/lib/agent/agent-site-tools";
+ import { executeCanvasTool } from "@workbench/lib/agent/canvas-tools";
+@@ -11,6 +13,8 @@ import { openLocalSocket } from "@workbench/lib/local-socket";
+ import { canvasMcpClientId, useCanvasMcpStore } from "@workbench/stores/use-canvas-mcp-store";
+ 
+ export function CanvasMcpBridge() {
++    const navigate = useNavigate();
++    useEffect(() => registerNativeNavigation(navigate), [navigate]);
+     const enabled = useCanvasMcpStore((state) => state.enabled);
+ 
+     useEffect(() => {
+diff --git a/packages/server/src/canvas/session.ts b/packages/server/src/canvas/session.ts
+--- a/packages/server/src/canvas/session.ts
++++ b/packages/server/src/canvas/session.ts
+@@ -20,6 +20,10 @@ export class CanvasSession {
+     private activeClientId = "";
+     private focusSequence = 0;
+ 
++    listTargets() {
++        return [...this.clients.keys()].map(clientId => ({ clientId, projectId: this.states.get(clientId)?.projectId ?? null, title: this.states.get(clientId)?.title ?? null, active: clientId === this.activeClientId, pluginTools: this.pluginClients.has(clientId) }));
++    }
++
+     health() {
+         return { ok: true, protocolVersion: AGENT_PROTOCOL_VERSION, clients: this.clients.size, hasCanvas: this.states.has(this.activeClientId) };
+     }
+diff --git a/packages/server/src/server/http.ts b/packages/server/src/server/http.ts
+--- a/packages/server/src/server/http.ts
++++ b/packages/server/src/server/http.ts
+@@ -1,3 +1,4 @@
++import { nativeBridgeRoutes, NativeRouterHost } from '@local/infinite-canvas-cli';
+ import { ModelTasks } from "../models/tasks.js";
+ import type { PluginManager } from "../plugins/manager.js";
+ import { mountPlugins } from "./plugins.js";
+@@ -40,12 +41,16 @@ export function createCanvasHttpApp(config: ServerConfig, session: CanvasSession
+         if (protectedRoute && !sameOrigin) return void res.sendStatus(403);
+         next();
+     });
++    const modelTasks = options ? options.tasks ?? new ModelTasks(options.storage) : undefined;
++    const cliBridge = nativeBridgeRoutes(() => session.listTargets(), options && modelTasks ? { storage: options.storage, engine: modelTasks, hostFor: target => new NativeRouterHost(target, session) } : undefined);
++    app.locals.icCliBridge = cliBridge;
++    app.use(cliBridge);
+     if (options) mountStorage(app, options.storage);
+     if (options) mountNetwork(app);
+     app.use(["/api/models", "/api/channels", "/api/workspace-config"], express.json({ limit: Infinity }));
+     app.use(express.json({ limit: "30mb" }));
+     if (options?.plugins) mountPlugins(app, options.plugins);
+-    if (options) mountModels(app, options.storage, options.tasks ?? new ModelTasks(options.storage));
++    if (options && modelTasks) mountModels(app, options.storage, modelTasks);
+     if (options) mountWorkspaceConfig(app, options.storage);
+     app.get("/health", (_req, res) => res.json(session.health()));
+     app.get("/config", (_req, res) => res.json({ ok: true, protocolVersion: AGENT_PROTOCOL_VERSION, url: config.url, mcp: config.mcp }));
+diff --git a/packages/server/src/index.ts b/packages/server/src/index.ts
+--- a/packages/server/src/index.ts
++++ b/packages/server/src/index.ts
+@@ -18,6 +18,7 @@ export async function startLocalServer(options: { dataDirectory: string; web: Lo
+     if ("directory" in options.web) await access(path.join(options.web.directory, "index.html"));
+     const storage = await FsStorage.open(options.dataDirectory);
+     const plugins = new PluginManager(storage, options.skipThirdPartyPlugins);
++    let cliBridge: { close(): Promise<void> } | undefined;
+     let tasks: ModelTasks | undefined;
+     const config: ServerConfig = { url: `http://127.0.0.1:${options.port}`, mcp: options.mcp };
+     const http = createServer();
+@@ -27,6 +28,7 @@ export async function startLocalServer(options: { dataDirectory: string; web: Lo
+         const closed = new Promise<void>((resolve) => http.close(() => resolve()));
+         try {
+             try {
++                await cliBridge?.close();
+                 await tasks?.close();
+             } finally {
+                 try {
+@@ -46,7 +48,9 @@ export async function startLocalServer(options: { dataDirectory: string; web: Lo
+         await tasks.ready;
+         const middleware = "directory" in options.web ? createStaticWeb(options.web.directory) : (web = await options.web.create(http)).middleware;
+         const session = new CanvasSession();
+-        http.on("request", createCanvasHttpApp(config, session, { storage, web: middleware, plugins, tasks }));
++        const app = createCanvasHttpApp(config, session, { storage, web: middleware, plugins, tasks });
++        cliBridge = app.locals.icCliBridge;
++        http.on("request", app);
+         mountEventSockets(http, session, storage);
+         await new Promise<void>((resolve, reject) => {
+             http.once("error", reject);
+diff --git a/packages/workbench/src/lib/plugins/runtime.ts b/packages/workbench/src/lib/plugins/runtime.ts
+--- a/packages/workbench/src/lib/plugins/runtime.ts
++++ b/packages/workbench/src/lib/plugins/runtime.ts
+@@ -1,3 +1,4 @@
++import './ic-cli-project-access';
+ import { useThemeStore } from "@workbench/stores/use-theme-store";
+ import React from "react";
+ import * as reactDom from "react-dom";

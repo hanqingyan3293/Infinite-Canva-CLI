@@ -1,0 +1,43 @@
+name: Bug report
+description: Report a reproducible Infinite Canvas CLI problem.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Remove provider keys, private canvas data, local paths and raw workspace backups before submitting."
+  - type: input
+    id: version
+    attributes:
+      label: CLI version
+      placeholder: "0.1.0-rc.1"
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: OS and Node.js version
+      placeholder: "Windows 11, Node.js 24.x"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [document, workspace, live, MCP, other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Minimal reproduction and expected behavior
+      description: Use synthetic data and a loopback provider where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Sanitized output
+      render: text
+    validations:
+      required: false
