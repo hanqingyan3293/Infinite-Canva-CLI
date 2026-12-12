@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "description": "CLI, SDK and MCP server for Infinite Canvas editing and media workflows",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hanqingyan3293/Infinite-Canva-CLI.git"
+  },
+  "homepage": "https://github.com/hanqingyan3293/Infinite-Canva-CLI#readme",
+  "bugs": {
+    "url": "https://github.com/hanqingyan3293/Infinite-Canva-CLI/issues"
+  },
   "keywords": ["infinite-canvas", "canvas", "cli", "typescript", "mcp", "creative-tools", "ai-workflows"],
   "license": "MIT",
   "engines": {

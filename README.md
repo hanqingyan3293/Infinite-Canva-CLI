@@ -19,7 +19,7 @@ Infinite Canvas CLI 提供离线画布编辑、工作区管理、在线画布桥
 
 ## 安装
 
-当前版本：`0.1.0-rc.1`，候选版。需要 **Node.js 22+** 与 **pnpm 11.25.0**。Windows / Node.js 24 是已验证的本地基线；GitHub CI 也会覆盖 Node.js 22 和 Linux，首次运行前不声称这些平台已通过；macOS 暂未验证。
+当前版本：`0.1.0-rc.1`，候选版。需要 **Node.js 22+** 与 **pnpm 11.25.0**。Windows / Node.js 24 已在本地通过；首轮 GitHub CI 的 Ubuntu / Node.js 22 和 24 已通过，Windows 正在重跑兼容性修复后的检查；macOS 暂未验证。
 
 克隆本仓库并进入目录后运行：
 

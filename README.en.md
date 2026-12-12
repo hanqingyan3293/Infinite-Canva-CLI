@@ -17,7 +17,7 @@ This independent project targets basketikun's [Infinite Canvas](https://github.c
 
 ## Quick start
 
-Use Node.js 22+ and pnpm 11.25.0. Windows / Node.js 24 is the verified local baseline; Linux and Node.js 22 are configured in CI but remain unverified until the first successful run. macOS is unverified. Clone this repository, enter its directory, then run:
+Use Node.js 22+ and pnpm 11.25.0. Windows / Node.js 24 passes locally. The first Ubuntu CI runs passed on Node.js 22 and 24; Windows is rerunning after a test portability fix. macOS is unverified. Clone this repository, enter its directory, then run:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -43,7 +43,7 @@ pnpm release:prepare
 pnpm smoke:package
 ```
 
-Windows / Node.js 24 has been tested locally. The build targets Node.js 22+; the configured Windows/Linux CI must run before either CI result is claimed. macOS is unverified. The 24 protocol fixtures use owned HTTP/SSE loopback providers; real supplier validation is pending. Native integration targets the frozen 1.0.0 snapshot, not arbitrary upstream releases. Rendering is a data-based preview, not a browser screenshot.
+Windows / Node.js 24 has been tested locally. Ubuntu CI passed on Node.js 22 and 24. The Windows CI run is being repeated after replacing a tar.exe-based test fixture that failed on Unicode temporary paths. macOS is unverified. The 24 protocol fixtures use owned HTTP/SSE loopback providers; real supplier validation is pending. Native integration targets the frozen 1.0.0 snapshot, not arbitrary upstream releases. Rendering is a data-based preview, not a browser screenshot.
 
 See [contributing](CONTRIBUTING.md), [publishing](docs/PUBLISHING.md), [security](SECURITY.md) and [architecture](docs/ARCHITECTURE.md).
 

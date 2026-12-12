@@ -1,6 +1,6 @@
 # Release preparation
 
-The repository is prepared for source distribution through GitHub. This project has no configured Git remote or registry publishing job. Do not fill in a repository URL until the owner has created or selected the destination.
+The source repository is available on GitHub at [hanqingyan3293/Infinite-Canva-CLI](https://github.com/hanqingyan3293/Infinite-Canva-CLI), on the `main` branch. The package remains a release candidate; no GitHub Release or npm registry publication has been made.
 
 ## Verify a clean checkout
 
@@ -20,7 +20,7 @@ The npm-format tarball is a convenience for local distribution. Package name `@l
 
 ## GitHub metadata
 
-[repository-metadata.json](../repository-metadata.json) contains the proposed About description, topics and issue labels. Once a real `OWNER/REPO` exists and publication is authorized, `node scripts/apply-github-metadata.mjs OWNER/REPO` applies those fields via the GitHub CLI. That script is not run during local preparation.
+[repository-metadata.json](../repository-metadata.json) records the applied About description, topics and issue labels. To intentionally update them later, run `node scripts/apply-github-metadata.mjs OWNER/REPO` via the GitHub CLI.
 
 The workflow under `.github/workflows/release-artifacts.yml` is manual. It only validates and uploads build artifacts; it does not create a GitHub Release or publish to a package registry. CI under `.github/workflows/ci.yml` runs on pushes and pull requests.
 

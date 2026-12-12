@@ -1,6 +1,6 @@
 {
   "schemaVersion": "ic-canvas-validation/1",
-  "publicationState": "prepared locally; not published",
+  "publicationState": "source pushed to GitHub; no release published",
   "releaseCandidate": "0.1.0-rc.1",
   "priorIndependentCandidateValidation": {
     "platform": "Windows",
@@ -14,9 +14,8 @@
   },
   "currentPublicationCopyValidation": {
     "status": "passed on Windows / Node.js 24.16.0",
-    "verifiedAt": "2026-12-12T02:18:58.175Z",
-    "packageSmokeAt": "2026-12-12T02:27:47.439Z",
-    "packageSmokeAt": "2026-12-12T02:20:54.035Z",
+    "verifiedAt": "2026-12-12T02:51:52.667Z",
+    "packageSmokeAt": "2026-12-12T02:55:29.629Z",
     "command": "pnpm verify",
     "suiteTests": 30,
     "suitePassed": 30,
@@ -32,7 +31,8 @@
   "externalValidation": {
     "realModelSuppliers": "pending: requires independently authorized provider credentials",
     "macOS": "not tested",
-    "linux": "pending first GitHub Actions run"
+    "linux": "Ubuntu Node.js 22 and 24 passed in CI run 48920839544",
+    "windows": "first CI run exposed a Unicode temp-path tar.exe test fixture issue; JavaScript tar fixture fix is locally verified and awaiting the next GitHub CI run"
   },
   "upstream": {
     "project": "basketikun/infinite-canvas",

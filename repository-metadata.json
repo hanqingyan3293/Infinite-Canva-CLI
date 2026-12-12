@@ -32,5 +32,6 @@
       "description": "A question that needs clarification"
     }
   ],
-  "notes": "Repository owner/name intentionally left unset until a GitHub destination is selected. Apply the description, topics and issue labels with scripts/apply-github-metadata.mjs OWNER/REPO after publication is authorized."
+  "repository": "hanqingyan3293/Infinite-Canva-CLI",
+  "notes": "The GitHub About description, topics and issue labels are applied. Run scripts/apply-github-metadata.mjs OWNER/REPO again only when intentionally updating the remote metadata."
 }
